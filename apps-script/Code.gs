@@ -47,7 +47,7 @@ function costCat_(x) { const t = s_(x); if (COST_CATS.indexOf(t) >= 0) return t;
 const MONEY_ART_MKT = { type: 'Расход', cat: 'Реклама и продвижение', sub: 'СММ и таргет', pay: 'Наличные' };
 
 const EMP_H = ['ID', 'Имя', 'ФИО (официально)', 'Должность / заметка', 'Способ', 'Ставка', 'На карту (обычно)', 'Работает', 'Комментарий', 'Начислено официально (обычно)', 'Статья затрат'];
-const ROW_H = ['Месяц', 'ID сотрудника', 'Имя', 'Способ', 'Ставка', 'Кол-во смен/дней', 'Полная ЗП', 'На карту', 'Комментарий', 'Изменил', 'Когда', 'Начислено официально', 'Пропущено дней', 'Лишних дней', 'Норма дней (пусто = сама)'];
+const ROW_H = ['Месяц', 'ID сотрудника', 'Имя', 'Способ', 'Ставка', 'Кол-во смен/дней', 'Полная ЗП', 'На карту', 'Комментарий', 'Изменил', 'Когда', 'Начислено официально', 'Пропущено дней', 'Лишних дней', 'Норма дней (пусто = сама)', 'Премия'];
 const PAY_H = ['ID', 'Месяц', 'ID сотрудника', 'Дата', 'Вид', 'Сумма', 'Комментарий', 'Кто', 'Когда', 'Статус', 'Тип'];
 const ADV = 'Аванс';
 const USER_H = ['Пользователь', 'PIN'];
@@ -198,7 +198,7 @@ function readRows_() {
     qty: r[5] === '' || r[5] === null ? '' : n_(r[5]), full: n_(r[6]), card: n_(r[7]), comment: s_(r[8]),
     by: s_(r[9]), at: r[10] instanceof Date ? fmtDT_(r[10]) : s_(r[10]),
     gross: r[11] === '' || r[11] === undefined || r[11] === null ? Math.round(n_(r[7]) / (1 - TAX)) : Math.round(n_(r[11])),
-    miss: n_(r[12]), extra: n_(r[13]), norm: r[14] === '' || r[14] === undefined || r[14] === null ? '' : n_(r[14])
+    miss: n_(r[12]), extra: n_(r[13]), norm: r[14] === '' || r[14] === undefined || r[14] === null ? '' : n_(r[14]), bonus: n_(r[15])
   })).filter(x => x.month && x.empId);
 }
 function readPays_() {
@@ -279,7 +279,8 @@ function saveRow_(user, x) {
   const days = (v, def) => { if (v === undefined || v === null || v === '') return def; const d = Number(String(v).replace(',', '.')); if (!isFinite(d) || d < 0 || d > 31) throw new Error('ERR_QTY'); return d; };
   const miss = days(x.miss, r.miss), extra = days(x.extra, r.extra);
   const norm = x.norm === '' ? '' : days(x.norm, r.norm);
-  sheet_(SH_ROWS).getRange(r.row, 4, 1, 12).setValues([[type, rate, qty, full, card, safe_(x.comment, 300), user.name, new Date(), gross, miss, extra, norm]]);
+  const bonus = x.bonus === undefined || x.bonus === null || x.bonus === '' ? (r.bonus || 0) : money_(x.bonus);   // премия входит в полную ЗП (с 23.11.2026)
+  sheet_(SH_ROWS).getRange(r.row, 4, 1, 13).setValues([[type, rate, qty, full, card, safe_(x.comment, 300), user.name, new Date(), gross, miss, extra, norm, bonus]]);
   return { ok: true };
 }
 
@@ -337,7 +338,7 @@ function newMonth_(user, m) {
   const out = readEmps_().filter(e => e.active).map(e => {
     const qty = e.type === 'Месяц' ? '' : (lastQty[e.id] || 0);
     const full = e.type === 'Месяц' ? e.rate : Math.round(e.rate * qty);
-    return ["'" + m, e.id, e.name, e.type, e.rate, qty, full, e.card, '', user.name, now, e.gross, 0, 0, ''];
+    return ["'" + m, e.id, e.name, e.type, e.rate, qty, full, e.card, '', user.name, now, e.gross, 0, 0, '', 0];
   });
   if (!out.length) throw new Error('ERR_NO_EMPS');
   const sh = sheet_(SH_ROWS);
