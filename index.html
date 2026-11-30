@@ -118,6 +118,7 @@ main>.btn,.dlg>.btn{flex:0 0 auto}
 .allt .c-bon{background:#f1e9fb;color:#6b3fa0}.allt th.c-bon{background:none}
 .allt td.c-adv{cursor:pointer;font-weight:700}
 .allt th.c-card,.allt th.c-cash{background:none}
+.allt td.c-cash.paid{color:#0b4a22;font-weight:800}   /* наличные выданы полностью (с 30.11.2026) */
 .allt tr.gh td{background:var(--soft);font-size:12px;font-weight:700;text-transform:uppercase;color:var(--muted);padding:8px 6px;max-width:none;white-space:normal}
 .allt tr.gs td{font-weight:700;font-size:13px}
 .allt tr[data-id]{cursor:pointer}.allt tr[data-id]:active td{background:var(--soft)}
@@ -382,7 +383,7 @@ function empRow(r){
     <span class="r"><span class="f num">${money(r.full)}</span><span class="st ${st.k}">${esc(st.t)}</span></span></button>`;
 }
 function allTable(rows, t){
-  const tr = r => { const st = status(r); return `<tr data-id="${esc(r.empId)}" tabindex="0" role="button"><td>${esc(r.name)}${r.miss || r.extra ? `<span class="st" style="color:var(--muted)">${r.miss ? '−' + r.miss + ' дн. ' : ''}${r.extra ? '+' + r.extra + ' дн.' : ''}</span>` : ''}<span class="st ${st.k}">${st.parts ? st.parts.map(x => `<span class="${x[0]}">${esc(x[1])}</span>`).join(', ') : st.k === 'done' ? '✓ выдано' : st.k === 'chk' ? '! проверить' : esc(st.t.replace('осталось ', 'не выдано: '))}</span></td><td class="num c-card">${money(r.card)}</td><td class="num c-cash">${money(Math.max(0, r.cash - (Number(r.bonus) || 0)))}</td><td class="num c-bon">${Number(r.bonus) ? money(r.bonus) : '—'}</td><td class="num c-adv" data-advid="${esc(r.empId)}" title="Выдать аванс">${r.adv ? money(r.adv) : '+'}</td><td class="num">${money(r.full)}</td></tr>`; };
+  const tr = r => { const st = status(r); return `<tr data-id="${esc(r.empId)}" tabindex="0" role="button"><td>${esc(r.name)}${r.miss || r.extra ? `<span class="st" style="color:var(--muted)">${r.miss ? '−' + r.miss + ' дн. ' : ''}${r.extra ? '+' + r.extra + ' дн.' : ''}</span>` : ''}<span class="st ${st.k}">${st.parts ? st.parts.map(x => `<span class="${x[0]}">${esc(x[1])}</span>`).join(', ') : st.k === 'done' ? '✓ выдано' : st.k === 'chk' ? '! проверить' : esc(st.t.replace('осталось ', 'не выдано: '))}</span></td><td class="num c-card">${money(r.card)}</td><td class="num c-cash${r.paidCash > 0 && r.leftCash <= 0 ? ' paid' : ''}">${money(Math.max(0, r.cash - (Number(r.bonus) || 0)))}</td><td class="num c-bon">${Number(r.bonus) ? money(r.bonus) : '—'}</td><td class="num c-adv" data-advid="${esc(r.empId)}" title="Выдать аванс">${r.adv ? money(r.adv) : '+'}</td><td class="num">${money(r.full)}</td></tr>`; };
   return `<div class="panel allt"><span class="hint" style="display:block;font-size:13px">Нажмите на строку, чтобы выдать или исправить</span>
     <table><thead><tr><th>Сотрудник</th><th class="c-card">Официально</th><th class="c-cash">Наличные</th><th class="c-bon">Премия</th><th class="c-adv">Аванс</th><th>Итого</th></tr></thead>
     <tbody>${groupRows(rows).map(g => `<tr class="gh"><td colspan="6">${esc(g.cat)}</td></tr>` + g.rows.map(tr).join('') +
