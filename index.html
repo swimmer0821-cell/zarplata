@@ -689,8 +689,9 @@ function editEmp(e){
       <div class="panel form">
         <div class="field"><span class="label">Как считается</span><div class="chips">${['Месяц', 'Смена', 'День'].map(x => `<button class="chip" type="button" data-t="${x}" aria-pressed="${f.type === x}">${x === 'Месяц' ? 'Оклад' : x === 'Смена' ? 'За смену' : 'За день'}</button>`).join('')}</div></div>
         <div class="field"><label class="label" for="fRate">${f.type === 'Месяц' ? 'Оклад за месяц (на руки)' : f.type === 'Смена' ? 'Ставка за смену' : 'Ставка за день'}</label><input class="txt money num" id="fRate" inputmode="numeric" value="${money(f.rate)}"></div>
-        <div class="field"><label class="label" for="fGross">Начислено официально <em>(обычно)</em></label><input class="txt money num" id="fGross" inputmode="numeric" value="${money(f.gross)}"></div>
-        <div class="field"><label class="label" for="fCard">На карту <em>(начислено − 12%)</em></label><input class="txt money num" id="fCard" inputmode="numeric" value="${money(f.card)}"></div>
+        <div class="field"><label class="label" for="fCard">Официально на руки — на карту</label><input class="txt money num" id="fCard" inputmode="numeric" value="${money(f.card)}" aria-describedby="fCardH"><p class="hint" id="fCardH">Впишите — начислено посчитается само (+ НДФЛ 12%).</p></div>
+        <div class="field"><label class="label" for="fGross">Начислено официально <em>(считается само)</em></label><input class="txt money num" id="fGross" inputmode="numeric" value="${money(f.gross)}"></div>
+        <div id="fCalc"></div>
       </div>
       <div class="panel form">
         <div class="field"><label class="label" for="fCmt">Комментарий <em>(необязательно)</em></label><textarea class="txt" id="fCmt" maxlength="300">${esc(f.comment)}</textarea></div>
@@ -699,7 +700,22 @@ function editEmp(e){
       <button class="btn" id="fSave" type="button">Сохранить</button>`, showEmps);
     const keep = () => { f.name = document.getElementById('fName').value; f.fio = document.getElementById('fFio').value; f.role = document.getElementById('fRole').value; f.cat = document.getElementById('fCat').value;
       f.rate = digits(document.getElementById('fRate').value); f.card = digits(document.getElementById('fCard').value); f.gross = digits(document.getElementById('fGross').value); f.comment = document.getElementById('fCmt').value; };
-    document.getElementById('fGross').oninput = (ev) => { const g = digits(ev.target.value); document.getElementById('fCard').value = money(Math.round(g * 0.88)); };
+    const calc = () => {
+      const rate = digits(document.getElementById('fRate').value), card = digits(document.getElementById('fCard').value), g = digits(document.getElementById('fGross').value);
+      const ndfl = g - card, soc = Math.round(g * 0.12), month = f.type === 'Месяц', cash = rate - card;
+      document.getElementById('fCalc').innerHTML = `<div class="calc">
+        <div><span>На карту (официально на руки)</span><span class="num">${money(card)}</span></div>
+        ${month ? `<div><span>Наличными</span><span class="num">${cash < 0 ? '−' + money(-cash) : money(cash)}</span></div>` : ''}
+        <div><span>НДФЛ 12%, удерживается</span><span class="num">${money(ndfl)}</span></div>
+        <div><span>Соцналог 12%, платит компания</span><span class="num">${money(soc)}</span></div>
+        <div><span>Налогов всего 24%</span><span class="num">${money(ndfl + soc)}</span></div>
+        ${month ? `<div class="t"><span>Затраты на сотрудника</span><span class="num">${money(rate + ndfl + soc)}</span></div>` : ''}
+      </div>${month && cash < 0 ? '<p class="hint" style="color:var(--red)">На карту больше оклада — проверьте суммы.</p>' : ''}${month ? '' : '<p class="hint">Наличные считаются в месяце по сменам и дням.</p>'}`;
+    };
+    document.getElementById('fCard').oninput = (ev) => { const c = digits(ev.target.value); document.getElementById('fGross').value = money(Math.round(c / 0.88)); calc(); };
+    document.getElementById('fGross').oninput = (ev) => { const g = digits(ev.target.value); document.getElementById('fCard').value = money(Math.round(g * 0.88)); calc(); };
+    document.getElementById('fRate').oninput = calc;
+    calc();
     $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { keep(); f.type = b.dataset.t; draw(); });
     $app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { keep(); f.active = b.dataset.a === '1'; draw(); });
     ['fRate', 'fCard', 'fGross'].forEach(id => { const el = document.getElementById(id); el.onblur = () => { el.value = money(digits(el.value)); }; });
