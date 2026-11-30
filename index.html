@@ -656,6 +656,19 @@ async function reloadRow(empId){
 }
 
 /* ================= СОТРУДНИКИ ================= */
+// С 30.11.2026: оклад, на карту и начислено из «Сотрудников» сразу переносятся и в последний открытый месяц
+// (смены, пропуски, премия и комментарий месяца сохраняются; полную ЗП, вписанную вручную, не трогаем).
+async function syncEmpToMonth(f){
+  const m = S.ref.months[S.ref.months.length - 1]; if (!m) return;
+  const d = await api('month', { month: m }), r = (d.rows || []).find(x => x.empId === f.id); if (!r) return;
+  if (r.type === f.type && r.rate === f.rate && r.card === f.card && r.gross === f.gross) return;
+  const aN = autoNorm(m, f.cat);
+  const norm = Number(r.norm) > 0 ? Number(r.norm) : aN, bonus = Number(r.bonus) || 0;
+  const full = (type, rate) => (type === 'Месяц' ? Math.max(0, Math.round(rate + (norm > 0 ? rate / norm : 0) * ((Number(r.extra) || 0) - (Number(r.miss) || 0)))) : Math.round(rate * (Number(r.qty) || 0))) + bonus;
+  const manual = r.full !== full(r.type, r.rate);
+  await api('saveRow', { row: { month: m, empId: f.id, type: f.type, rate: f.rate, qty: f.type === 'Месяц' ? '' : r.qty, full: manual ? r.full : full(f.type, f.rate), card: f.card, gross: f.gross,
+    comment: r.comment, bonus, miss: f.type === 'Месяц' ? (r.miss || 0) : 0, extra: f.type === 'Месяц' ? (r.extra || 0) : 0, norm: r.norm } }, 'Обновляю месяц…');
+}
 function showEmps(){
   const emps = S.ref.emps, q = (S.eq || '').trim().toLowerCase();
   const match = e => !q || (e.name + ' ' + (e.fio || '') + ' ' + (e.role || '')).toLowerCase().includes(q);
@@ -667,7 +680,7 @@ function showEmps(){
   screen('Сотрудники', `
     <button class="btn" id="eAdd" type="button">+ Новый сотрудник</button>
     <input class="search" id="eq" type="search" placeholder="Найти сотрудника" value="${esc(S.eq || '')}" aria-label="Найти сотрудника">
-    <p class="hint">Оклад и сумма на карту отсюда берутся в каждый новый месяц.</p>
+    <p class="hint">Оклад, на карту и начислено отсюда сразу меняются в последнем месяце и берутся в каждый новый.</p>
     ${grouped ? `<div class="list">${grouped}</div>` : '<p class="hint">Никого не найдено.</p>'}
     ${off.length ? `<h3>Не работают</h3><div class="list">${off.map(item).join('')}</div>` : ''}`, showMonth);
   document.getElementById('eAdd').onclick = () => editEmp(null);
@@ -722,7 +735,9 @@ function editEmp(e){
     document.getElementById('fSave').onclick = async () => {
       keep();
       if (!f.name.trim()) return document.getElementById('fName').focus();
-      try { await api('saveEmp', { emp: f }, 'Сохраняю…'); S.ref = await api('init'); if (S.ref.months.includes(S.month)) S.data = noCarry(await api('month', { month: S.month })); showEmps(); }
+      try { await api('saveEmp', { emp: f }, 'Сохраняю…'); S.ref = await api('init');
+        if (e) await syncEmpToMonth(Object.assign({}, f, { id: e.id }));
+        if (S.ref.months.includes(S.month)) S.data = noCarry(await api('month', { month: S.month })); showEmps(); }
       catch (er) { showError(er.code, null, showEmps); }
     };
   };
