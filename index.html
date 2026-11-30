@@ -120,6 +120,7 @@ main>.btn,.dlg>.btn{flex:0 0 auto}
 .allt th.c-card,.allt th.c-cash{background:none}
 .allt td.c-cash.paid{background:#1e8e3e;color:#fff;font-weight:800}   /* наличные выданы полностью — ярко-зелёная клетка (с 30.11.2026) */
 .allt td.nm-done{background:#1e8e3e;color:#fff} .allt td.nm-done .st,.allt td.nm-done .st span{color:#fff!important}   /* всё выдано — клетка с именем тоже зелёная */
+.allt td.c-card.cut{font-weight:800;color:#b3261e} .allt td.c-card .was{display:block;font-size:11px;font-weight:600;color:var(--muted);text-decoration:line-through}   /* «Официально» уменьшено из-за пропусков */
 .allt td.nm-cash{box-shadow:inset 6px 0 0 #1e8e3e}   /* наличные выданы, карта ещё нет — зелёная полоса слева */
 .allt tr.gh td{background:var(--soft);font-size:12px;font-weight:700;text-transform:uppercase;color:var(--muted);padding:8px 6px;max-width:none;white-space:normal}
 .allt tr.gs td{font-weight:700;font-size:13px}
@@ -328,8 +329,12 @@ function newPinStart(oldPin, warn){
 function noCarry(d){
   if (!d || !d.rows) return d;
   d.rows.forEach(r => { r.leftCard -= (r.prevCard || 0); r.leftCash -= (r.prevCash || 0); r.prevCard = 0; r.prevCash = 0; });
+  // Пропуски съели больше, чем наличная часть: уменьшаем и «Официально» до итога (с 30.11.2026).
+  // r.card не трогаем (его сохраняет форма правки), для показа и остатка — r.cardEff и r.cardCut.
+  d.rows.forEach(r => { const cut = Math.max(0, (Number(r.card) || 0) - (Number(r.full) || 0));
+    r.cardEff = (Number(r.card) || 0) - cut; r.cardCut = cut; r.leftCard -= cut; });
   const z = k => d.rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
-  d.total.leftCard = z('leftCard'); d.total.leftCash = z('leftCash'); d.total.bonus = z('bonus');
+  d.total.card = z('cardEff'); d.total.leftCard = z('leftCard'); d.total.leftCash = z('leftCash'); d.total.bonus = z('bonus');
   return d;
 }
 async function openMonth(m){
@@ -385,11 +390,11 @@ function empRow(r){
     <span class="r"><span class="f num">${money(r.full)}</span><span class="st ${st.k}">${esc(st.t)}</span></span></button>`;
 }
 function allTable(rows, t){
-  const tr = r => { const st = status(r); return `<tr data-id="${esc(r.empId)}" tabindex="0" role="button"><td class="${st.k === 'done' ? 'nm-done' : r.paidCash > 0 && r.leftCash <= 0 ? 'nm-cash' : ''}">${esc(r.name)}${r.miss || r.extra ? `<span class="st" style="color:var(--muted)">${r.miss ? '−' + r.miss + ' дн. ' : ''}${r.extra ? '+' + r.extra + ' дн.' : ''}</span>` : ''}<span class="st ${st.k}">${st.parts ? st.parts.map(x => `<span class="${x[0]}">${esc(x[1])}</span>`).join(', ') : st.k === 'done' ? '✓ выдано' : st.k === 'chk' ? '! проверить' : esc(st.t.replace('осталось ', 'не выдано: '))}</span></td><td class="num c-card">${money(r.card)}</td><td class="num c-cash${r.paidCash > 0 && r.leftCash <= 0 ? ' paid' : ''}">${money(Math.max(0, r.cash - (Number(r.bonus) || 0)))}</td><td class="num c-bon">${Number(r.bonus) ? money(r.bonus) : '—'}</td><td class="num c-adv" data-advid="${esc(r.empId)}" title="Выдать аванс">${r.adv ? money(r.adv) : '+'}</td><td class="num">${money(r.full)}</td></tr>`; };
+  const tr = r => { const st = status(r); return `<tr data-id="${esc(r.empId)}" tabindex="0" role="button"><td class="${st.k === 'done' ? 'nm-done' : r.paidCash > 0 && r.leftCash <= 0 ? 'nm-cash' : ''}">${esc(r.name)}${r.miss || r.extra ? `<span class="st" style="color:var(--muted)">${r.miss ? '−' + r.miss + ' дн. ' : ''}${r.extra ? '+' + r.extra + ' дн.' : ''}</span>` : ''}<span class="st ${st.k}">${st.parts ? st.parts.map(x => `<span class="${x[0]}">${esc(x[1])}</span>`).join(', ') : st.k === 'done' ? '✓ выдано' : st.k === 'chk' ? '! проверить' : esc(st.t.replace('осталось ', 'не выдано: '))}</span></td><td class="num c-card${r.cardCut ? ' cut' : ''}">${money(r.cardEff ?? r.card)}${r.cardCut ? `<small class="was">было ${money(r.card)}</small>` : ''}</td><td class="num c-cash${r.paidCash > 0 && r.leftCash <= 0 ? ' paid' : ''}">${money(Math.max(0, r.cash - (Number(r.bonus) || 0)))}</td><td class="num c-bon">${Number(r.bonus) ? money(r.bonus) : '—'}</td><td class="num c-adv" data-advid="${esc(r.empId)}" title="Выдать аванс">${r.adv ? money(r.adv) : '+'}</td><td class="num">${money(r.full)}</td></tr>`; };
   return `<div class="panel allt"><span class="hint" style="display:block;font-size:13px">Нажмите на строку, чтобы выдать или исправить</span>
     <table><thead><tr><th>Сотрудник</th><th class="c-card">Официально</th><th class="c-cash">Наличные</th><th class="c-bon">Премия</th><th class="c-adv">Аванс</th><th>Итого</th></tr></thead>
     <tbody>${groupRows(rows).map(g => `<tr class="gh"><td colspan="6">${esc(g.cat)}</td></tr>` + g.rows.map(tr).join('') +
-      `<tr class="gs"><td>Итого</td><td class="num c-card">${money(g.rows.reduce((a, r) => a + r.card, 0))}</td><td class="num c-cash">${money(g.rows.reduce((a, r) => a + Math.max(0, r.cash - (Number(r.bonus) || 0)), 0))}</td><td class="num c-bon">${money(g.rows.reduce((a, r) => a + (Number(r.bonus) || 0), 0))}</td><td class="num c-adv">${money(g.rows.reduce((a, r) => a + (r.adv || 0), 0))}</td><td class="num">${money(g.full)}</td></tr>`).join('')}
+      `<tr class="gs"><td>Итого</td><td class="num c-card">${money(g.rows.reduce((a, r) => a + (r.cardEff ?? r.card), 0))}</td><td class="num c-cash">${money(g.rows.reduce((a, r) => a + Math.max(0, r.cash - (Number(r.bonus) || 0)), 0))}</td><td class="num c-bon">${money(g.rows.reduce((a, r) => a + (Number(r.bonus) || 0), 0))}</td><td class="num c-adv">${money(g.rows.reduce((a, r) => a + (r.adv || 0), 0))}</td><td class="num">${money(g.full)}</td></tr>`).join('')}
     ${(() => { const lc = rows.reduce((a, r) => a + Math.max(0, r.leftCard || 0), 0), lh = rows.reduce((a, r) => a + Math.max(0, r.leftCash || 0), 0),
         n = rows.filter(r => (r.leftCard || 0) + (r.leftCash || 0) > 0).length;   // остаток к выдаче (с 18.11.2026)
       return `<tr class="tl"><td>Осталось выдать<br><small>${n} чел.</small></td><td class="num c-card">${money(lc)}</td><td class="num c-cash">${money(lh)}</td><td class="num c-bon"></td><td class="num c-adv"></td><td class="num">${money(lc + lh)}</td></tr>`; })()}
@@ -537,7 +542,7 @@ function showRow(empId, opt){
         <div class="head">${av(r.name, e.cat)}<div><h2>${esc(r.name)}</h2><p class="hint">${esc([e.role, SHORT[catOf(e.cat)], mName(S.data.month)].filter(Boolean).join(' · '))}</p></div></div>
         <div class="fullsum"><span class="hint">Полная ЗП</span><b class="num">${money(r.full)}</b></div>
         <div class="stats">
-          <div class="k1"><span>На карту</span><b class="num">${money(r.card)}</b></div>
+          <div class="k1"><span>На карту</span><b class="num">${money(r.cardEff ?? r.card)}</b></div>
           <div class="k2"><span>Наличными${Number(r.bonus) ? ' (в т.ч. премия ' + money(r.bonus) + ')' : ''}</span><b class="num">${money(r.cash)}</b></div>
           <div class="k3"><span>Осталось</span><b class="num">${money(left)}</b></div>
         </div>
