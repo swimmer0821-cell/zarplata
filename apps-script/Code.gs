@@ -110,6 +110,7 @@ function doPost(e) {
       case 'cancelPay': data = withLock_(() => cancelPay_(user, req.id)); break;
       case 'newMonth':  data = withLock_(() => newMonth_(user, String(req.month || ''))); break;
       case 'saveEmp':   data = withLock_(() => saveEmp_(user, req.emp)); break;
+      case 'delEmp':    data = withLock_(() => delEmp_(user, String(req.id || ''))); break;
       default: throw new Error('ERR_DATA');
     }
     return out_({ ok: true, data: data });
@@ -347,6 +348,19 @@ function newMonth_(user, m) {
 }
 
 // Добавить или изменить сотрудника. Новый сотрудник сразу попадает в последний открытый месяц.
+// Удалить сотрудника целиком (с 30.11.2026): строка в «Сотрудниках» и все его строки в «Ведомости».
+// Если есть хоть одна выплата (не отменённая) — удалять нельзя, только «Уволен»: иначе потеряется история денег.
+function delEmp_(user, id) {
+  const emp = readEmps_().find(z => z.id === id);
+  if (!emp) throw new Error('ERR_NOT_FOUND');
+  if (readPays_().some(p => p.empId === id && !p.cancelled)) throw new Error('ERR_HAS_PAYS');
+  const rs = sheet_(SH_ROWS), rows = readRows_().filter(r => r.empId === id).map(r => r.row).sort((a, b) => b - a);
+  rows.forEach(r => rs.deleteRow(r));            // снизу вверх, чтобы номера строк не съезжали
+  sheet_(SH_EMP).deleteRow(emp.row);
+  console.log('Удалён сотрудник ' + id + ' ' + emp.name + ' (' + rows.length + ' строк ведомости), удалил ' + user.name);
+  return { ok: true, rows: rows.length };
+}
+
 function saveEmp_(user, e) {
   if (!e || !s_(e.name)) throw new Error('ERR_NAME');
   const type = TYPES.indexOf(s_(e.type)) >= 0 ? s_(e.type) : 'Месяц';

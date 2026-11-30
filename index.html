@@ -204,6 +204,7 @@ const ERR = {
   ERR_AMOUNT:'Проверьте сумму.', ERR_DATE:'Проверьте дату: она не может быть в будущем.', ERR_QTY:'Проверьте количество смен или дней.',
   ERR_NAME:'Напишите имя.', ERR_NOT_FOUND:'Запись не найдена. Обновите экран.', ERR_SETUP:'Таблица не настроена.', ERR_DATA:'Ошибка данных. Обновите экран.',
   ERR_NO_EMPS:'Нет сотрудников. Добавьте их в разделе «Сотрудники».',
+  ERR_HAS_PAYS:'У сотрудника есть выплаты — удалить нельзя, чтобы не потерять историю денег. Отметьте «Уволен».',
   ERR_MONEY:'Не удалось записать выдачу в приложение «Деньги». Выплата не сохранена. Попробуйте ещё раз или сообщите руководителю.'
 };
 const S = { user: load('user'), pin: load('pin') || '', ref: null, month: null, data: null, q: '' };
@@ -690,6 +691,7 @@ function showEmps(){
 }
 function editEmp(e){
   const f = e ? Object.assign({}, e) : { id: '', name: '', fio: '', role: '', type: 'Месяц', rate: 0, card: 0, gross: 0, cat: 'Производственный персонал', active: true, comment: '' };
+  let delAsk = false;
   const draw = () => {
     screen(e ? e.name : 'Новый сотрудник', `
       <div class="panel form">
@@ -710,7 +712,10 @@ function editEmp(e){
         <div class="field"><label class="label" for="fCmt">Комментарий <em>(необязательно)</em></label><textarea class="txt" id="fCmt" maxlength="300">${esc(f.comment)}</textarea></div>
         ${e ? `<div class="field"><span class="label">Работает?</span><div class="chips"><button class="chip" type="button" data-a="1" aria-pressed="${f.active}">Работает</button><button class="chip" type="button" data-a="0" aria-pressed="${!f.active}">Уволен</button></div></div>` : '<p class="hint">Новый сотрудник сразу появится в последнем открытом месяце.</p>'}
       </div>
-      <button class="btn" id="fSave" type="button">Сохранить</button>`, showEmps);
+      <button class="btn" id="fSave" type="button">Сохранить</button>
+      ${e ? `<div id="fDelBox" style="margin-top:14px">${delAsk ? `<div class="panel form"><p style="margin:0 0 10px"><b>Удалить «${esc(e.name)}» совсем?</b> Сотрудник пропадёт из списка и из всех месяцев ведомости. Вернуть нельзя.</p>
+        <div class="chips"><button class="chip" type="button" id="fDelYes" style="background:var(--red);color:#fff;border-color:var(--red)">Да, удалить</button><button class="chip" type="button" id="fDelNo">Отмена</button></div></div>`
+        : `<button class="chip" type="button" id="fDel" style="color:var(--red)">Удалить сотрудника</button>`}</div>` : ''}`, showEmps);
     const keep = () => { f.name = document.getElementById('fName').value; f.fio = document.getElementById('fFio').value; f.role = document.getElementById('fRole').value; f.cat = document.getElementById('fCat').value;
       f.rate = digits(document.getElementById('fRate').value); f.card = digits(document.getElementById('fCard').value); f.gross = digits(document.getElementById('fGross').value); f.comment = document.getElementById('fCmt').value; };
     const calc = () => {
@@ -729,6 +734,12 @@ function editEmp(e){
     document.getElementById('fGross').oninput = (ev) => { const g = digits(ev.target.value); document.getElementById('fCard').value = money(Math.round(g * 0.88)); calc(); };
     document.getElementById('fRate').oninput = calc;
     calc();
+    const dl = document.getElementById('fDel'); if (dl) dl.onclick = () => { keep(); delAsk = true; draw(); document.getElementById('fDelBox').scrollIntoView({ block: 'center' }); };
+    const dn = document.getElementById('fDelNo'); if (dn) dn.onclick = () => { keep(); delAsk = false; draw(); };
+    const dy = document.getElementById('fDelYes'); if (dy) dy.onclick = async () => {
+      try { await api('delEmp', { id: e.id }, 'Удаляю…'); S.ref = await api('init'); if (S.ref.months.includes(S.month)) S.data = noCarry(await api('month', { month: S.month })); showEmps(); }
+      catch (er) { showError(er.code, null, () => { delAsk = false; draw(); }); }
+    };
     $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { keep(); f.type = b.dataset.t; draw(); });
     $app.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { keep(); f.active = b.dataset.a === '1'; draw(); });
     ['fRate', 'fCard', 'fGross'].forEach(id => { const el = document.getElementById(id); el.onblur = () => { el.value = money(digits(el.value)); }; });
