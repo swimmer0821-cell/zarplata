@@ -223,9 +223,9 @@ function mShift(m, d){ let y = Number(m.slice(0, 4)), mo = Number(m.slice(5)) + 
 function fmtDate(s){ return s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : ''; }
 function newId(){ return (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2)); }
 
-async function api(action, extra, text){
+async function api(action, extra, text, silent){
   if (!CONFIG.API_URL || CONFIG.API_URL.indexOf('ВСТАВЬТЕ') === 0) throw { code: 'ERR_CONFIG' };
-  loader(true, text);
+  if (!silent) loader(true, text);
   const ctrl = new AbortController(), tm = setTimeout(() => ctrl.abort(), CONFIG.TIMEOUT_SEC * 1000);
   try {
     const res = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -234,11 +234,12 @@ async function api(action, extra, text){
     if (!j.ok) throw { code: j.error || 'ERR_DATA' };
     return j.data;
   } catch (e) { if (e && e.code) throw e; throw { code: 'ERR_NET' }; }
-  finally { clearTimeout(tm); loader(false); }
+  finally { clearTimeout(tm); if (!silent) loader(false); }
 }
 function loader(on, t){ document.getElementById('loader').hidden = !on; document.getElementById('loaderText').textContent = t || 'Загрузка…'; }
 
 function screen(title, html, back){
+  S.onMonth = false;
   document.getElementById('title').textContent = title;
   const b = document.getElementById('backBtn'); b.hidden = !back; b.onclick = back || null;
   document.getElementById('outBtn').hidden = !S.ref;
@@ -253,7 +254,7 @@ function showError(code, retry, back){
   document.getElementById('eB').onclick = back || showMonth;
 }
 document.getElementById('outBtn').onclick = () => { logout(); showLogin(); };
-function logout(){ S.user = null; S.pin = ''; S.ref = null; store('user', null); store('pin', null); }
+function logout(){ S.user = null; S.pin = ''; S.ref = null; store('user', null); store('pin', null); store('cache', null); }
 
 /* ================= ВХОД ================= */
 async function start(){
@@ -262,12 +263,30 @@ async function start(){
     if (e.code !== 'ERR_NET') logout(); else return showError(e.code, start); } }
   showLogin();
 }
+// Быстрый старт (02.12.2026): сразу показываем последнее сохранённое на этом устройстве,
+// а свежие данные подтягиваем в фоне; «init» и «month» запрашиваются одновременно.
+function saveCache(){ try { if (S.ref && S.data) store('cache', JSON.stringify({ user: S.user, ref: S.ref, month: S.month, data: S.data })); } catch (e) {} }
+function readCache(){ try { const c = JSON.parse(load('cache') || 'null'); return c && c.user === S.user && c.ref && c.data ? c : null; } catch (e) { return null; } }
 async function doInit(){
-  S.ref = await api('init');
-  store('user', S.user); store('pin', S.pin);
-  const ms = S.ref.months;
-  S.month = S.month && ms.includes(S.month) ? S.month : (ms[ms.length - 1] || S.ref.today.slice(0, 7));
-  await openMonth(S.month);
+  const c = readCache();
+  if (c) { S.ref = c.ref; S.month = c.month; S.data = c.data; showMonth(); refreshBg(); return; }
+  await loadFresh(false);
+}
+async function loadFresh(silent){
+  const guess = S.month;
+  const [ref, d] = await Promise.all([api('init', null, null, silent), guess ? api('month', { month: guess }, null, true).catch(() => null) : Promise.resolve(null)]);
+  S.ref = ref; store('user', S.user); store('pin', S.pin);
+  const ms = ref.months;
+  const m = S.month && ms.includes(S.month) ? S.month : (ms[ms.length - 1] || ref.today.slice(0, 7));
+  if (d && m === guess) { S.month = m; S.data = noCarry(d); saveCache(); if (!silent) showMonth(); else bgDraw(); return; }
+  if (silent) { if (!ms.includes(m)) return; const d2 = await api('month', { month: m }, null, true); if (S.month !== guess && guess) return; S.month = m; S.data = noCarry(d2); saveCache(); bgDraw(); return; }
+  await openMonth(m);
+}
+function bgDraw(){ if (!canRedraw() || JSON.stringify(S.data) === S._shown) return; const y = window.scrollY; showMonth(); window.scrollTo(0, y); }
+function canRedraw(){ const a = document.activeElement; return S.onMonth && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) && !document.querySelector('.dlg'); }
+async function refreshBg(){
+  try { await loadFresh(true); }
+  catch (e) { if (e.code && e.code !== 'ERR_NET') showError(e.code, start); }
 }
 async function showLogin(){
   let users;
@@ -341,6 +360,7 @@ async function openMonth(m){
   S.month = m;
   try { S.data = S.ref.months.includes(m) ? noCarry(await api('month', { month: m })) : null; }
   catch (e) { return showError(e.code, () => openMonth(m)); }
+  if (S.data) saveCache();
   showMonth();
 }
 function needCheck(r){ return (r.comment && /сверить|уточнить/i.test(r.comment)) || /сверить|уточнить/i.test(empOf(r.empId).comment || ''); }
@@ -448,7 +468,7 @@ function showMonth(){
       ${m === last ? `<button type="button" id="mOpen">Открыть ${esc(mName(nextM))}</button>` : ''}
     </div></div>
     <div id="allAsk"></div>`);
-  bindNav();
+  bindNav(); S.onMonth = true; S._shown = JSON.stringify(d);
   $app.querySelectorAll('[data-fs]').forEach(b => b.onclick = () => { S.fs = b.dataset.fs; showMonth(); });
   $app.querySelectorAll('[data-fg]').forEach(b => b.onclick = () => { S.fg = b.dataset.fg; showMonth(); });
   const qi = document.getElementById('q');
