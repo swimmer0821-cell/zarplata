@@ -578,10 +578,11 @@ function showRow(empId, opt){
           <div class="field"><label class="label" for="full">Полная ЗП <em>${f.manual ? '(вписана вручную)' : '(считается сама)'}</em></label>
             <input class="txt money num" id="full" inputmode="numeric" value="${money(full)}">
             <button class="btn ghost small" type="button" id="autoFull" ${f.manual ? '' : 'hidden'}>Посчитать автоматически: ${money(calcFull())}</button></div>
-          <div class="field"><label class="label" for="gross">Начислено официально <em>(из таблицы бухгалтера)</em></label>
+          <div class="field"><label class="label" for="card">Официально на руки — на карту</label>
+            <input class="txt money num" id="card" inputmode="numeric" value="${money(f.card)}">
+            <span class="hint">Впишите — начислено посчитается само (+ налог 12%)</span></div>
+          <div class="field"><label class="label" for="gross">Начислено официально <em>(с налогом, считается само)</em></label>
             <input class="txt money num" id="gross" inputmode="numeric" value="${money(f.gross)}"></div>
-          <div class="field"><label class="label" for="card">На карту <em>(начислено − 12%)</em></label>
-            <input class="txt money num" id="card" inputmode="numeric" value="${money(f.card)}"></div>
         </div>
         <div id="calcBox">${calcHtml()}</div>
         <div class="field"><label class="label" for="cmt">Комментарий <em>(необязательно)</em></label><textarea class="txt" id="cmt" maxlength="300">${esc(f.comment)}</textarea></div>
@@ -598,7 +599,7 @@ function showRow(empId, opt){
     num('rate', 'rate', () => { if (!f.manual) f.full = calcFull(); });
     num('full', 'full', () => { f.manual = f.full !== calcFull(); });
     num('gross', 'gross', () => { f.card = Math.round(f.gross * 0.88); const c = document.getElementById('card'); if (c) c.value = money(f.card); });
-    num('card', 'card');
+    num('card', 'card', () => { f.gross = Math.round(f.card / 0.88); const g = document.getElementById('gross'); if (g) g.value = money(f.gross); });
     num('bonus', 'bonus', () => { if (!f.manual) f.full = calcFull(); else f.full = Math.max(0, f.full - (Number(f._lastBonus) || 0) + (Number(f.bonus) || 0)); f._lastBonus = f.bonus; });
     const dayIn = (id, key) => { const el = document.getElementById(id); if (!el) return;
       el.oninput = () => { f[key] = key === 'norm' && el.value.trim() === '' ? '' : Math.min(31, digits(el.value)); if (!f.manual) f.full = calcFull(); refresh(); }; };
