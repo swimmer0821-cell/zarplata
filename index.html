@@ -14,6 +14,7 @@
 /* ==========================================================
    НАСТРОЙКИ
    ========================================================== */
+const APP_VER = '2026-12-02-b';
 const CONFIG = {
   // Адрес веб-приложения Apps Script (заканчивается на /exec)
   API_URL: 'https://script.google.com/macros/s/AKfycbx0Gp6ArC1b0eZ57BDLiwysn6WvyffzqdejjoAhdJt5z43h7JGlCTGWwqw4pMDi8j90/exec',
@@ -786,6 +787,14 @@ function editEmp(e){
 
 
 start();
+// Самообновление (02.12.2026): раз в 2 минуты и при возврате в приложение проверяем, нет ли новой версии;
+// перезагружаемся, только когда открыт главный экран и ничего не вводится.
+async function checkVer(){
+  try { const t = await (await fetch('./index.html?v=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/const APP_VER = '([^']+)'/); if (m && m[1] !== APP_VER && canRedraw()) location.reload(); } catch (e) {}
+}
+setInterval(checkVer, 120000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVer(); });
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}));
 </script>
 </body>
